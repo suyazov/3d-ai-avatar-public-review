@@ -1,0 +1,466 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>RouterAI benchmark — оценка видео</title>
+  <style>
+    :root {
+      --bg: #0f1115;
+      --card: #171a21;
+      --card2: #20242d;
+      --text: #f2f4f8;
+      --muted: #9aa3b2;
+      --line: #303642;
+      --accent: #6ea8fe;
+      --ok: #7bd88f;
+      --warn: #ffd166;
+      --bad: #ff7b7b;
+      --radius: 18px;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: radial-gradient(circle at top, #1d2430 0%, var(--bg) 45%);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    header {
+      padding: 32px 20px 18px;
+      max-width: 1240px;
+      margin: 0 auto;
+    }
+    h1 { margin: 0 0 12px; font-size: clamp(26px, 4vw, 44px); letter-spacing: -0.04em; }
+    h2 { margin: 0 0 12px; font-size: 22px; }
+    p { margin: 0 0 10px; }
+    .muted { color: var(--muted); }
+    .summary {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+      margin-top: 20px;
+    }
+    .metric {
+      background: rgba(255,255,255,0.05);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 14px;
+    }
+    .metric b { display: block; font-size: 22px; }
+    main { max-width: 1240px; margin: 0 auto; padding: 0 20px 40px; }
+    .toolbar {
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      padding: 14px 0;
+      background: linear-gradient(180deg, rgba(15,17,21,0.97), rgba(15,17,21,0.82));
+      backdrop-filter: blur(10px);
+    }
+    button, select, input, textarea {
+      font: inherit;
+      border-radius: 12px;
+      border: 1px solid var(--line);
+      background: var(--card2);
+      color: var(--text);
+    }
+    button {
+      cursor: pointer;
+      padding: 10px 14px;
+      border: 1px solid #465064;
+    }
+    button.primary { background: var(--accent); color: #07101f; border-color: var(--accent); font-weight: 700; }
+    button:hover { filter: brightness(1.08); }
+    select, input { padding: 9px 10px; }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 18px;
+    }
+    .card {
+      background: rgba(23,26,33,0.96);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      overflow: hidden;
+      box-shadow: 0 20px 60px rgba(0,0,0,0.24);
+    }
+    .card-head {
+      padding: 16px 16px 10px;
+      display: flex;
+      gap: 12px;
+      justify-content: space-between;
+      align-items: flex-start;
+      border-bottom: 1px solid var(--line);
+    }
+    .model-title { font-size: 18px; font-weight: 800; word-break: break-word; }
+    .rank { color: var(--muted); font-size: 13px; }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 9px;
+      border-radius: 999px;
+      font-size: 12px;
+      border: 1px solid var(--line);
+      color: var(--muted);
+      white-space: nowrap;
+    }
+    .badge.leader { color: #07101f; background: var(--ok); border-color: var(--ok); font-weight: 800; }
+    .video-wrap {
+      background: #07080a;
+      display: flex;
+      justify-content: center;
+      padding: 14px;
+    }
+    video {
+      max-height: 560px;
+      max-width: 100%;
+      width: auto;
+      border-radius: 14px;
+      background: #000;
+    }
+    .meta {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 8px;
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--line);
+    }
+    .meta div { background: rgba(255,255,255,0.04); padding: 8px; border-radius: 10px; }
+    .meta small { display:block; color: var(--muted); font-size: 11px; }
+    .form {
+      padding: 14px 16px 16px;
+      display: grid;
+      gap: 12px;
+    }
+    .ratings {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+    }
+    .field label { display:block; font-size: 12px; color: var(--muted); margin-bottom: 5px; }
+    .field select, .field input, .field textarea { width: 100%; }
+    textarea { min-height: 78px; padding: 10px; resize: vertical; }
+    .footer-note {
+      margin-top: 22px;
+      padding: 16px;
+      color: var(--muted);
+      border: 1px dashed var(--line);
+      border-radius: var(--radius);
+    }
+    .hidden { display: none !important; }
+    @media (max-width: 900px) {
+      .summary, .grid { grid-template-columns: 1fr; }
+      .meta, .ratings { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 560px) {
+      .meta, .ratings { grid-template-columns: 1fr; }
+      header, main { padding-left: 14px; padding-right: 14px; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>RouterAI benchmark — оценка видео</h1>
+    <p class="muted">Страница для просмотра image-to-video тестов и выбора моделей для MVP. Оценки сохраняются в браузере. После заполнения нажмите «Скачать CSV» или «Скачать JSON» и отправьте файл Артёму.</p>
+    <div class="summary" id="summary"></div>
+  </header>
+
+  <main>
+    <div class="toolbar">
+      <button class="primary" onclick="downloadCSV()">Скачать CSV</button>
+      <button onclick="downloadJSON()">Скачать JSON</button>
+      <button onclick="copySummary()">Скопировать итог</button>
+      <button onclick="clearRatings()">Сбросить оценки</button>
+      <select id="filter" onchange="render()">
+        <option value="all">Все модели</option>
+        <option value="mvp_yes">MVP: да</option>
+        <option value="mvp_maybe">MVP: возможно</option>
+        <option value="leader">Текущий лидер</option>
+      </select>
+    </div>
+
+    <section class="grid" id="cards"></section>
+
+    <div class="footer-note">
+      <b>Как оценивать:</b> смотрим не только «красиво / некрасиво», а пригодность для MVP: лицо, тело, руки, движение, travel/экспертный стиль и общая готовность к публикации. Финальный выбор модели делается по сочетанию качества, цены и стабильности.
+    </div>
+  </main>
+
+  <script>
+    const VIDEO_ITEMS = [
+      {
+        id: 'x-ai_grok-imagine-video',
+        model: 'x-ai/grok-imagine-video',
+        file: 'videos/x-ai_grok-imagine-video_frame_images_hUKBpw9diAa6HOhrEUP3.mp4',
+        priceRub: 35.34,
+        latencySec: 66.65,
+        resolution: '—',
+        duration: '—',
+        audio: '—',
+        note: 'Текущий визуальный лидер; самая дешёвая платная попытка',
+        leader: true
+      },
+      {
+        id: 'google_veo-3_1-lite',
+        model: 'google/veo-3.1-lite',
+        file: 'videos/google_veo-3_1-lite_frame_images_80ead95b-edb3-4e70-b75e-0013bb1d0f31.mp4',
+        priceRub: 40.16,
+        latencySec: 68.87,
+        resolution: '—',
+        duration: '—',
+        audio: '—',
+        note: 'Дешёвый Veo-вариант'
+      },
+      {
+        id: 'minimax_hailuo-2_3',
+        model: 'minimax/hailuo-2.3',
+        file: 'videos/minimax_hailuo-2_3_frame_images_8j98uwgimWZ9O5DXzegg.mp4',
+        priceRub: 49.21,
+        latencySec: 192.91,
+        resolution: '1080x1920',
+        duration: '5.875s',
+        audio: 'no',
+        note: 'Работает с workaround: 6s + 1080p'
+      },
+      {
+        id: 'alibaba_wan-2_7',
+        model: 'alibaba/wan-2.7',
+        file: 'videos/alibaba_wan-2_7_frame_images_zduJbR0DGZuq3IjTNJty.mp4',
+        priceRub: 50.20,
+        latencySec: 71.44,
+        resolution: '720x1280',
+        duration: '5.04s',
+        audio: 'yes',
+        note: 'Успешно'
+      },
+      {
+        id: 'alibaba_wan-2_6',
+        model: 'alibaba/wan-2.6',
+        file: 'videos/alibaba_wan-2_6_frame_images_BBM8NLEUcZYtQKXgui5M.mp4',
+        priceRub: 50.20,
+        latencySec: 73.14,
+        resolution: '—',
+        duration: '—',
+        audio: '—',
+        note: 'Успешно; в выгрузке были повторные попытки'
+      },
+      {
+        id: 'kwaivgi_kling-video-o1',
+        model: 'kwaivgi/kling-video-o1',
+        file: 'videos/kwaivgi_kling-video-o1_frame_images_4XloZcIan8bgR0m3Kcgx.mp4',
+        priceRub: 56.22,
+        latencySec: 101.18,
+        resolution: '1080x1920',
+        duration: '5.04s',
+        audio: 'no',
+        note: 'Успешно'
+      },
+      {
+        id: 'kwaivgi_kling-v3_0-std',
+        model: 'kwaivgi/kling-v3.0-std',
+        file: 'videos/kwaivgi_kling-v3_0-std_frame_images_OkVhL5fgoxTytfqtV9qz.mp4',
+        priceRub: 63.25,
+        latencySec: 102.13,
+        resolution: '—',
+        duration: '—',
+        audio: '—',
+        note: 'Рекомендован поддержкой для реальных фото'
+      },
+      {
+        id: 'alibaba_happyhorse-1_1',
+        model: 'alibaba/happyhorse-1.1',
+        file: 'videos/alibaba_happyhorse-1_1_frame_images_7f6ecfc5-a635-4d0f-a3ff-301a6837255a.mp4',
+        priceRub: 64.15,
+        latencySec: 189.64,
+        resolution: '—',
+        duration: '—',
+        audio: '—',
+        note: 'Успешно'
+      },
+      {
+        id: 'kwaivgi_kling-v3_0-pro',
+        model: 'kwaivgi/kling-v3.0-pro',
+        file: 'videos/kwaivgi_kling-v3_0-pro_frame_images_MX3sZPST9WXgE06zGnSG.mp4',
+        priceRub: 84.33,
+        latencySec: 132.41,
+        resolution: '1080x1920',
+        duration: '5.04s',
+        audio: 'yes',
+        note: 'Потенциально higher-quality вариант'
+      },
+      {
+        id: 'alibaba_happyhorse-1_0',
+        model: 'alibaba/happyhorse-1.0',
+        file: 'videos/alibaba_happyhorse-1_0_frame_images_20864cda-a56a-4f2c-b5b2-66c69cc92ccd.mp4',
+        priceRub: 85.03,
+        latencySec: 151.53,
+        resolution: '1080x1920',
+        duration: '5.16s',
+        audio: 'yes',
+        note: 'Успешно'
+      },
+      {
+        id: 'google_veo-3_1-fast',
+        model: 'google/veo-3.1-fast',
+        file: 'videos/google_veo-3_1-fast_frame_images_d79d2be9-2b9f-4054-a5b2-1ab706131963.mp4',
+        priceRub: 150.59,
+        latencySec: 68.97,
+        resolution: '720x1280',
+        duration: '4.01s',
+        audio: 'yes',
+        note: 'Быстрый, но дорогой'
+      },
+      {
+        id: 'google_veo-3_1',
+        model: 'google/veo-3.1',
+        file: 'videos/google_veo-3_1_frame_images_58dc61a2-32c2-45d2-bf24-f16af3fe9c94.mp4',
+        priceRub: 301.18,
+        latencySec: 79.60,
+        resolution: '720x1280',
+        duration: '4.01s',
+        audio: 'yes',
+        note: 'Самая дорогая попытка в тесте'
+      }
+    ];
+
+    const RATING_FIELDS = ['face', 'hands', 'motion', 'style', 'mvp', 'score', 'comment'];
+    const STORAGE_KEY = 'routerai_video_review_v1';
+
+    function getRatings() {
+      try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}'); }
+      catch { return {}; }
+    }
+    function saveRatings(ratings) { localStorage.setItem(STORAGE_KEY, JSON.stringify(ratings)); }
+    function getItemRating(id) { return getRatings()[id] || {}; }
+    function updateRating(id, field, value) {
+      const ratings = getRatings();
+      ratings[id] = ratings[id] || {};
+      ratings[id][field] = value;
+      saveRatings(ratings);
+      renderSummary();
+    }
+    function esc(str) {
+      return String(str ?? '').replace(/[&<>'"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]));
+    }
+    function optionSet(value) {
+      const opts = [
+        ['', '—'],
+        ['yes', 'Да'],
+        ['maybe', 'Возможно'],
+        ['no', 'Нет']
+      ];
+      return opts.map(([v,t]) => `<option value="${v}" ${value===v?'selected':''}>${t}</option>`).join('');
+    }
+    function renderSummary() {
+      const ratings = getRatings();
+      const rated = Object.values(ratings).filter(r => RATING_FIELDS.some(f => r[f])).length;
+      const mvpYes = Object.values(ratings).filter(r => r.mvp === 'yes').length;
+      const avgPrice = VIDEO_ITEMS.reduce((s, i) => s + i.priceRub, 0) / VIDEO_ITEMS.length;
+      document.getElementById('summary').innerHTML = `
+        <div class="metric"><small class="muted">Видео</small><b>${VIDEO_ITEMS.length}</b></div>
+        <div class="metric"><small class="muted">Оценено</small><b>${rated}</b></div>
+        <div class="metric"><small class="muted">MVP: да</small><b>${mvpYes}</b></div>
+        <div class="metric"><small class="muted">Средняя цена попытки</small><b>${avgPrice.toFixed(2)} ₽</b></div>
+      `;
+    }
+    function render() {
+      renderSummary();
+      const filter = document.getElementById('filter').value;
+      let items = VIDEO_ITEMS.slice();
+      const ratings = getRatings();
+      if (filter === 'leader') items = items.filter(i => i.leader);
+      if (filter === 'mvp_yes') items = items.filter(i => ratings[i.id]?.mvp === 'yes');
+      if (filter === 'mvp_maybe') items = items.filter(i => ratings[i.id]?.mvp === 'maybe');
+      document.getElementById('cards').innerHTML = items.map((item, idx) => {
+        const r = getItemRating(item.id);
+        return `
+          <article class="card">
+            <div class="card-head">
+              <div>
+                <div class="rank">#${idx + 1}</div>
+                <div class="model-title">${esc(item.model)}</div>
+                <div class="muted">${esc(item.note)}</div>
+              </div>
+              <div class="badge ${item.leader ? 'leader' : ''}">${item.leader ? 'текущий лидер' : 'tested'}</div>
+            </div>
+            <div class="video-wrap">
+              <video src="${esc(item.file)}" controls preload="metadata" playsinline></video>
+            </div>
+            <div class="meta">
+              <div><small>Цена</small>${item.priceRub.toFixed(2)} ₽</div>
+              <div><small>Latency</small>${item.latencySec.toFixed(2)} сек</div>
+              <div><small>Resolution</small>${esc(item.resolution)}</div>
+              <div><small>Audio</small>${esc(item.audio)}</div>
+            </div>
+            <div class="form">
+              <div class="ratings">
+                <div class="field"><label>Лицо сохранилось?</label><select onchange="updateRating('${item.id}','face',this.value)">${optionSet(r.face || '')}</select></div>
+                <div class="field"><label>Руки/тело норм?</label><select onchange="updateRating('${item.id}','hands',this.value)">${optionSet(r.hands || '')}</select></div>
+                <div class="field"><label>Движение естественное?</label><select onchange="updateRating('${item.id}','motion',this.value)">${optionSet(r.motion || '')}</select></div>
+                <div class="field"><label>Стиль подходит?</label><select onchange="updateRating('${item.id}','style',this.value)">${optionSet(r.style || '')}</select></div>
+                <div class="field"><label>Годится в MVP?</label><select onchange="updateRating('${item.id}','mvp',this.value)">${optionSet(r.mvp || '')}</select></div>
+                <div class="field"><label>Общая оценка 1–5</label><input type="number" min="1" max="5" step="1" value="${esc(r.score || '')}" onchange="updateRating('${item.id}','score',this.value)" /></div>
+              </div>
+              <div class="field"><label>Комментарий</label><textarea onchange="updateRating('${item.id}','comment',this.value)" placeholder="Что понравилось / что не подходит / где есть артефакты">${esc(r.comment || '')}</textarea></div>
+            </div>
+          </article>
+        `;
+      }).join('');
+    }
+    function collectRows() {
+      const ratings = getRatings();
+      return VIDEO_ITEMS.map(item => ({
+        model: item.model,
+        price_rub: item.priceRub,
+        latency_sec: item.latencySec,
+        file: item.file,
+        note: item.note,
+        face: ratings[item.id]?.face || '',
+        hands: ratings[item.id]?.hands || '',
+        motion: ratings[item.id]?.motion || '',
+        style: ratings[item.id]?.style || '',
+        mvp: ratings[item.id]?.mvp || '',
+        score: ratings[item.id]?.score || '',
+        comment: ratings[item.id]?.comment || ''
+      }));
+    }
+    function download(filename, text, type='text/plain') {
+      const blob = new Blob([text], { type });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+    function csvCell(value) {
+      return `"${String(value ?? '').replace(/"/g, '""')}"`;
+    }
+    function downloadCSV() {
+      const rows = collectRows();
+      const headers = Object.keys(rows[0]);
+      const csv = [headers.join(','), ...rows.map(r => headers.map(h => csvCell(r[h])).join(','))].join('\n');
+      download('routerai-video-review.csv', csv, 'text/csv;charset=utf-8');
+    }
+    function downloadJSON() {
+      download('routerai-video-review.json', JSON.stringify(collectRows(), null, 2), 'application/json');
+    }
+    function copySummary() {
+      const rows = collectRows();
+      const text = rows.map(r => `${r.model}: MVP=${r.mvp || '-'}, score=${r.score || '-'}, comment=${r.comment || '-'}`).join('\n');
+      navigator.clipboard.writeText(text).then(() => alert('Итог скопирован'));
+    }
+    function clearRatings() {
+      if (!confirm('Сбросить все оценки на этой странице?')) return;
+      localStorage.removeItem(STORAGE_KEY);
+      render();
+    }
+    render();
+  </script>
+</body>
+</html>
